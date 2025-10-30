@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<title>Ramallah Smart Waste Experience — Corrected</title>
+
+<!-- Leaflet + MarkerCluster + AwesomeMarkers -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.awesome-markers/dist/leaflet.awesome-markers.css" />
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet" />
+
+<!-- Chart.js, jsPDF, PapaParse, CCapture, html2canvas -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ccapture.js/1.1.0/CCapture.min.js"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+<style>
+html, body { height:100%; margin:0; font-family:"Tajawal","Poppins",sans-serif; background:#05060a; color:#fff; overflow:hidden; }
+#map { position:absolute; inset:0; z-index:1; }
+#bgCanvas { position:absolute; inset:0; z-index:0; pointer-events:none; }
+.title{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:2100;padding:10px 20px;border-radius:24px;background: linear-gradient(90deg,#ff8a00,#ffd166);color:#08121a;font-weight:800;display:flex;gap:10px;align-items:center;}
+.dashboard{position:absolute;right:14px;top:14px;width:380px;max-height:82%;background: rgba(8,8,10,0.75);backdrop-filter: blur(6px);border-radius:12px;padding:14px;z-index:2100;box-shadow:0 12px 40px rgba(0,0,0,0.6);overflow:auto;}
+.dash-row{display:flex;gap:10px;align-items:center;margin-bottom:10px;}
+.stat{background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:10px;border-radius:10px;flex:1;text-align:center;}
+.stat strong{ display:block; font-size:20px; color:#ffd166; }
+.controls{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.btn{ background:#0d0f13; border:1px solid rgba(255,255,255,0.04); color:#fff; padding:8px 12px; border-radius:10px; cursor:pointer; font-weight:700;}
+.btn.primary{ background: linear-gradient(90deg,#00c6ff,#0072ff); border:none; color:#fff; box-shadow:0 8px 22px rgba(0,120,255,0.1);}
+.mini-panel{ position:absolute; left:18px; bottom:18px; z-index:2100; display:flex; gap:8px; align-items:center;}
+.mini{ background: rgba(10,10,10,0.7); padding:8px 12px; border-radius:12px; font-weight:600; border:1px solid rgba(255,255,255,0.04);}
+.leaflet-popup-content-wrapper{ background: linear-gradient(180deg,#0f1720,#071019); border-radius:12px; color:#fff; }
+.popup-title{ font-weight:800; color:#ffd166; margin-bottom:6px;}
+.explore-badge{position:absolute; left:50%; bottom:18px; transform:translateX(-50%); z-index:2100;background:linear-gradient(90deg,#34d399,#06b6d4); color:#02181a; padding:8px 14px; border-radius:999px; font-weight:700;box-shadow:0 8px 30px rgba(6,182,212,0.12);}
+@media (max-width:900px){.dashboard{ width:92%; right:4%; top:80px; max-height:60%;}}
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+<div class="title">🌃 Ramallah — Smart Waste Experience</div>
+<div id="map"></div>
+
+<div class="dashboard" id="dashboard">
+  <h3 style="margin:0; color:#ffd166">Dashboard</h3>
+  <div class="dash-row" style="margin-top:12px;">
+    <div class="stat"><small>Containers</small><strong id="statCount">0</strong></div>
+    <div class="stat"><small>Zones</small><strong id="statZones">0</strong></div>
+  </div>
+  <div style="margin-top:8px;"><canvas id="pieChart" height="160"></canvas></div>
+  <div style="margin-top:12px;">
+    <strong style="color:#ffd166">Filters</strong>
+    <div class="controls" id="filterBtns" style="margin-top:8px;">
+      <button class="btn" data-type="All">All</button>
+      <button class="btn" data-type="Plastic">Plastic</button>
+      <button class="btn" data-type="Paper">Paper</button>
+      <button class="btn" data-type="Metal">Metal</button>
+      <button class="btn" data-type="Mixed">Mixed</button>
+    </div>
+  </div>
+  <div style="margin-top:12px;">
+    <strong style="color:#ffd166">Actions</strong>
+    <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <button class="btn primary" id="exploreBtn">🎬 Explore Mode</button>
+      <button class="btn" id="recordExploreBtn">🎥 Record Explore</button>
+      <button class="btn" id="toggleSound">🔊 Sound: ON</button>
+      <button class="btn" id="toggleTheme">🌗 Toggle Theme</button>
+    </div>
+  </div>
+  <div style="margin-top:12px;">
+    <strong style="color:#ffd166">Export</strong>
+    <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      <button class="btn" id="exportCSV">📊 Export CSV</button>
+      <button class="btn" id="exportPDF">📄 Export PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="mini-panel">
+  <div class="mini" id="liveCount">Visible: 0</div>
+  <div class="mini" id="modeLabel">Theme: Night</div>
+</div>
+
+<div id="exploreBadge" class="explore-badge" style="display:none">Exploring…</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet.awesome-markers/dist/leaflet.awesome-markers.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+
+<script>
+// ------------------ MAP ------------------
+const nightTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{ maxZoom:20 });
+const dayTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{ maxZoom:20 });
+const map = L.map('map', { center:[31.9045,35.2045], zoom:15, layers:[nightTiles], zoomControl:true });
+let darkMode=true; $('#modeLabel').innerText='Theme: Night';
+
+const zonesLayer = L.geoJson(null,{ style:{ fillColor:'#FFD166', color:'#FFD166', weight:1, fillOpacity:0.18 } }).addTo(map);
+const markersCluster = L.markerClusterGroup({ chunkedLoading:true, showCoverageOnHover:false }).addTo(map);
+const markers=[];
+
+function typeToColor(t){ return { Plastic:'blue', Paper:'green', Metal:'red', Mixed:'orange' }[t]||'orange'; }
+
+// ------------------ LOAD ZONES ------------------
+$.getJSON('RamallahZones.json').done(zones=>{
+  console.log('Zones loaded:', zones);
+  zonesLayer.addData(zones);
+  $('#statZones').innerText = zones.features.length;
+  zonesLayer.eachLayer(l=>{
+    l.on('mouseover', ()=>l.setStyle({ fillOpacity:0.45 }) );
+    l.on('mouseout', ()=>l.setStyle({ fillOpacity:0.18 }) );
+  });
+}).fail(()=>{ console.warn('RamallahZones.json not found'); });
+
+// ------------------ LOAD CONTAINERS ------------------
+$.getJSON('wasteContainer.json').done(data=>{
+  console.log('Containers loaded:', data.features);
+  const containerFeatures = data.features || [];
+  containerFeatures.forEach(f=>{
+    let coords = f.geometry.coordinates;
+    // fix coordinates if lng/lat swapped
+    let latlng = (coords[0]>90)? [coords[1],coords[0]] : coords; 
+    const type=f.properties.TYPE_OF_WA||'Mixed';
+    const icon = L.AwesomeMarkers.icon({ icon:'trash', prefix:'fa', markerColor:typeToColor(type), iconColor:'#fff' });
+    const m = L.marker(latlng,{ icon, riseOnHover:true });
+    m.bindPopup(`<div class="popup-title">🗑️ ${type}</div><div>ID: ${f.properties.ID||''}</div>`);
+    markersCluster.addLayer(m);
+    markers.push({marker:m,type:type,feature:f});
+  });
+  updateStatsAndChart(); updateVisibleCount();
+}).fail(()=>{ console.warn('wasteContainer.json not found'); });
+
+// ------------------ CHART & STATS ------------------
+const pieCtx = document.getElementById('pieChart').getContext('2d');
+const pie = new Chart(pieCtx,{ type:'doughnut', data:{ labels:['Plastic','Paper','Metal','Mixed'], datasets:[{ data:[0,0,0,0], backgroundColor:['#3b82f6','#10b981','#ef4444','#fb923c'] }]}, options:{plugins:{legend:{labels:{color:'#fff'}}}}});
+function updateStatsAndChart(){
+  const counts={ Plastic:0, Paper:0, Metal:0, Mixed:0 };
+  markers.forEach(o=>counts[o.type]=(counts[o.type]||0)+1);
+  pie.data.datasets[0].data=[counts.Plastic, counts.Paper, counts.Metal, counts.Mixed]; pie.update();
+  $('#statCount').innerText = markersCluster.getLayers().length+' / '+markers.length;
+}
+function updateVisibleCount(){ $('#liveCount').innerText = 'Visible: '+markersCluster.getLayers().length; }
+
+// ------------------ FILTERS ------------------
+$all('#filterBtns .btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const type = btn.getAttribute('data-type');
+    markersCluster.clearLayers();
+    if(type==='All') markers.forEach(o=> markersCluster.addLayer(o.marker));
+    else markers.filter(o=> o.type===type).forEach(o=> markersCluster.addLayer(o.marker));
+    updateVisibleCount();
+  });
+});
+
+// ------------------ THEME ------------------
+$('#toggleTheme').addEventListener('click', ()=>{
+  if(darkMode){ map.removeLayer(nightTiles); dayTiles.addTo(map); darkMode=false; $('#modeLabel').innerText='Theme: Day'; }
+  else{ map.removeLayer(dayTiles); nightTiles.addTo(map); darkMode=true; $('#modeLabel').innerText='Theme: Night'; }
+});
+
+// ------------------ EXPORT CSV & PDF ------------------
+$('#exportCSV').addEventListener('click', ()=>{
+  const rows=markers.map(o=>{
+    const f=o.feature;
+    let coords=f.geometry.coordinates; if(coords[0]>90) coords=[coords[1],coords[0]];
+    return { ID:f.properties.ID||'', Type:o.type, Lat:coords[0], Lng:coords[1] };
+  });
+  const csv = Papa.unparse(rows); 
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'}); 
+  const link=document.createElement('a'); link.href=URL.createObjectURL(blob); link.download='WasteContainers.csv'; link.click();
+});
+$('#exportPDF').addEventListener('click', ()=>{
+  html2canvas(document.getElementById('map')).then(canvas=>{
+    const imgData=canvas.toDataURL('image/png');
+    const pdf = new jspdf.jsPDF(); pdf.addImage(imgData,'PNG',10,10,190,0); pdf.save('MapReport.pdf');
+  });
+});
+
+// ------------------ EXPLORE & RECORD ------------------
+let recording=false, capturer;
+$('#exploreBtn').addEventListener('click', exploreMode);
+$('#recordExploreBtn').addEventListener('click', ()=>{
+  if(recording){ capturer.stop(); capturer.save(); recording=false; $('#exploreBadge').style.display='none'; }
+  else{ capturer=new CCapture({format:'webm'}); capturer.start(); recording=true; $('#exploreBadge').style.display='block'; exploreMode(); }
+});
+
+function exploreMode(){
+  let i=0; $('#exploreBadge').style.display='block';
+  const path=markersCluster.getLayers();
+  const interval=setInterval(()=>{
+    if(i>=path.length){ clearInterval(interval); if(!recording) $('#exploreBadge').style.display='none'; return; }
+    map.panTo(path[i].getLatLng(),{animate:true,duration:0.9}); i++;
+    if(recording) capturer.capture(document.getElementById('map'));
+  },1000);
+}
+
+// ------------------ HELPER ------------------
+function $(s){ return document.querySelector(s); }
+function $all(s){ return document.querySelectorAll(s); }
+
+// ------------------ BACKGROUND STARS ------------------
+const canvas=document.getElementById('bgCanvas'); const ctx=canvas.getContext('2d'); canvas.width=innerWidth; canvas.height=innerHeight;
+const stars=[]; for(let i=0;i<200;i++) stars.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,r:Math.random()*1.2,v:Math.random()*0.05});
+function drawStars(){ ctx.clearRect(0,0,canvas.width,canvas.height); for(const s of stars){ ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill(); s.x+=s.v; if(s.x>canvas.width){ s.x=0; s.y=Math.random()*canvas.height; } } requestAnimationFrame(drawStars); }
+drawStars();
+window.addEventListener('resize',()=>{ canvas.width=innerWidth; canvas.height=innerHeight; });
+</script>
+</body>
+</html>
